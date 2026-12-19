@@ -41,14 +41,24 @@ else
   echo "== skipping GigaAM (--no-asr)"
 fi
 
-# 4. config
+# 4. config (cpu_threads = detected cores, capped at 8 like keyword-bot)
+CORES=$(nproc 2>/dev/null || grep -c ^processor /proc/cpuinfo)
+THREADS=$(( CORES < 8 ? CORES : 8 ))
+[ "$THREADS" -lt 1 ] && THREADS=1
 if [ ! -f config.yml ]; then
   cp config.example.yml config.yml
+  sed -i "s/^\(  cpu_threads:\).*/\1 $THREADS/" config.yml
   if [ "$ASR" = 0 ]; then
     sed -i 's/^  enabled: true$/  enabled: false/' config.yml
   fi
-  echo "== created config.yml from config.example.yml — edit it before starting"
+  echo "== created config.yml: detected $CORES CPU core(s) -> asr.cpu_threads: $THREADS"
+  if [ "$THREADS" -ge 2 ]; then
+    echo "   expect the notification ~1-2 s after the wake word"
+  else
+    echo "   expect the notification ~2-4 s after the wake word"
+  fi
 fi
+echo "== detected $CORES CPU core(s), asr.cpu_threads in config: $(grep -m1 'cpu_threads' config.yml | tr -d ' ')"
 
 # 5. verify
 echo "== verifying installation"

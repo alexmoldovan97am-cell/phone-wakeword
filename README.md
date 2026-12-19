@@ -251,6 +251,10 @@ finish saying the wake word; with 2+ cores ~1–2 s. The model loads once at
 startup (not per wake), so the first wake is already fast. More cores help the
 decode; `cpu_threads` in `asr:` caps the ONNX threads.
 
+`install.sh` detects the core count and writes `asr.cpu_threads` in `config.yml`
+(cores capped at 8: 1 core → `cpu_threads: 1`, 4 cores → `4`, 12 cores → `8`)
+and prints the expected wake → notification time.
+
 Measure it yourself on your VPS, including a simulated single core:
 
 ```bash
