@@ -46,6 +46,15 @@ Then clone the repo onto the VPS and continue with 2.1.
 
 ### 2.1 Install (requirements explained, with every command)
 
+One-shot script (does everything in 2.1 + 2.2 + `--check`; add `--no-asr` to
+skip the 519 MB GigaAM model):
+
+```bash
+bash install.sh
+```
+
+The manual steps the script runs:
+
 ```bash
 git clone <REPO_URL> phone-wakeword && cd phone-wakeword/server
 python3.12 -m venv venv                      # isolated Python env
@@ -304,6 +313,7 @@ Say the word on the phone → within 1–2 s Telegram delivers
 
 ```
 README.md
+install.sh                    one-shot installer (system deps, venv, requirements, GigaAM model, --check)
 server/wakeword_bot.py        the server (TCP → Spot → GigaAM confirm → notification)
 server/gigaam_asr.py          GigaAM ONNX wrapper (from ai-babai/gigaam-multilingual-v2-onnx, MIT)
 server/config.example.yml     example configuration
