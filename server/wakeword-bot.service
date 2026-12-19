@@ -1,0 +1,15 @@
+[Unit]
+Description=Phone wakeword server (TCP PCM -> Alkove Spot -> Telegram)
+After=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/phone-wakeword
+ExecStart=/opt/phone-wakeword/venv/bin/python /opt/phone-wakeword/wakeword_bot.py -c /opt/phone-wakeword/config.yml
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

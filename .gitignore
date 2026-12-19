@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+server/config.yml
+venv/
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+*.raw
+*.wav

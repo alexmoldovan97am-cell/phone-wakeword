@@ -1,0 +1,4 @@
+alkove==0.6.0
+numpy>=1.21
+PyYAML==6.0.1
+requests==2.31.0
