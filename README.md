@@ -236,6 +236,31 @@ python3 tools/feed.py <SERVER_IP> 9011 wake.raw
 Say the word on the phone → within 1–2 s Telegram delivers
 `🔔 Wake word: computer (score -1.99) — Microfon`.
 
+### 4.1 Response time — what to expect
+
+Latency = Spot (instant, on the same 30 ms frame) + GigaAM confirmation. Spot
+is effectively free; GigaAM decode is the whole wait:
+
+| CPU | model load (once at startup) | decode per wake (~3.6 s audio) | wake → notification |
+|---|---|---|---|
+| 12 cores | 7.8 s | 0.8 s | ~1 s |
+| 1 core (1 vCPU VPS) | 8.3 s | 3.1 s | ~2–4 s |
+
+So on a 1 vCPU VPS expect the Telegram/ntfy message about 2–4 s after you
+finish saying the wake word; with 2+ cores ~1–2 s. The model loads once at
+startup (not per wake), so the first wake is already fast. More cores help the
+decode; `cpu_threads` in `asr:` caps the ONNX threads.
+
+Measure it yourself on your VPS, including a simulated single core:
+
+```bash
+# full speed on this machine
+server/venv/bin/python tools/bench.py server/config.yml wake.raw
+# forced to 1 core (use this if your VPS has 1 vCPU)
+taskset -c 0 server/venv/bin/python tools/bench.py server/config.yml wake.raw
+# -> audio 3.6s | load 8.3s | decode 3.1s | 'Computer pornește sistemul'
+```
+
 ---
 
 ## 5. Tuning
@@ -325,6 +350,7 @@ server/requirements.txt       Python dependencies (each line commented)
 server/models/                GigaAM weights (download, not in git)
 server/wakeword-bot.service   systemd unit
 tools/feed.py                 stream a raw 16 kHz file into the server (test without phone)
+tools/bench.py                measure GigaAM load + decode time (use taskset -c 0 for 1 vCPU)
 android/                      Android app source (build with Gradle/Android Studio)
 apk/phone-wakeword.apk        prebuilt APK
 ```
