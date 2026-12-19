@@ -17,7 +17,9 @@ discarded. The only thing leaving the server is the notification message.
 
 ## 1. What you need
 
-- a Linux server (VPS or LAN box) with Python 3.10–3.12 and internet access
+- **your own Linux VPS** (any provider — Hetzner, DigitalOcean, Contabo, etc.;
+  1 vCPU and 2 GB RAM recommended because GigaAM uses ~700 MB; 1 GB is enough
+  with `asr.enabled: false`) with Python 3.10–3.12 and internet access
   (first run downloads the Alkove models, ~5 MB, into `~/.cache/alkove`)
 - an Android phone, Android 8+ (minSdk 26)
 - a Telegram bot: token from [@BotFather](https://t.me/BotFather) and your chat id
@@ -25,7 +27,22 @@ discarded. The only thing leaving the server is the notification message.
 
 ---
 
-## 2. The server — step by step
+## 2. Your own server on a VPS — step by step
+
+Everything below runs on **your** VPS: each user sets up their own server; there
+is no shared or central server. The phone connects straight to your VPS's
+public IP.
+
+### 2.0 Deploy on your VPS
+
+```bash
+ssh root@<VPS_IP>
+apt update && apt install -y python3.12 python3.12-venv git ffmpeg
+ufw allow 22/tcp && ufw allow 9011/tcp     # firewall on the VPS
+# and in your provider's dashboard: allow inbound TCP 9011 in the security group
+```
+
+Then clone the repo onto the VPS and continue with 2.1.
 
 ### 2.1 Install (requirements explained, with every command)
 
@@ -140,8 +157,8 @@ The log shows `listening on 0.0.0.0:9011 (wake words: computer, asr: gigaam)`,
 when Spot hears the wake word, then `CONFIRM phrase=... ratio=1.00` (or
 `REJECT heard=...`) and `NOTIFY ok`.
 
-Open the port in your firewall (e.g. `ufw allow 9011/tcp` or the VPS security
-group rule).
+Open the port in your VPS firewall (e.g. `ufw allow 9011/tcp`) and in your
+provider's security group — without both, the phone cannot reach the server.
 
 ### 2.6 As a systemd service (starts on boot)
 
@@ -181,7 +198,7 @@ ANDROID_HOME=/path/to/android-sdk gradle assembleDebug
 ### Usage
 
 1. Open **Phone Wakeword**.
-2. Type the server IP and port (9011) into the fields on screen.
+2. Type your VPS public IP and port (9011) into the fields on screen.
 3. Press **Start** and grant the microphone + notifications permissions.
 4. Status should read `Live`; the slider is the microphone gain (1–16×, handy
    if the phone sits further away).
@@ -249,7 +266,7 @@ Say the word on the phone → within 1–2 s Telegram delivers
 | false positives | raise `score_threshold` toward `-1.0`, or `min_words: 2`, or a longer `cooldown_seconds` |
 | app dies in the background | Battery → Unrestricted; allow autostart (Chinese OEMs) |
 | want both channels | set `notify.backend: both` and fill in both `notify.telegram` and `notify.ntfy`; each channel is sent independently (one failing does not block the other) |
-| port is public | anyone can stream audio into it (only your word triggers, but it costs CPU) — put it behind a firewall or Tailscale and set `listen.host` to `127.0.0.1`/the Tailscale IP |
+| port is public | anyone can stream audio into your VPS port (only your word triggers, but it costs CPU) — restrict 9011 in the firewall to your phone's IP, or use Tailscale and set `listen.host` to the Tailscale IP |
 | `--check` fails downloading models | the server has no internet on first run; Alkove models are cached in `~/.cache/alkove` |
 
 ---
