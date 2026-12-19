@@ -161,26 +161,29 @@ class Notifier:
     def __init__(self, cfg):
         self.cfg = cfg
         self.backend = cfg.get("backend", "telegram")
+        self.channels = ["telegram", "ntfy"] if self.backend == "both" else [self.backend]
 
     def send(self, source, hit):
         text = "🔔 Wake word: %s (score %.2f) — %s" % (
             ", ".join(hit["words"]), hit["score"], source)
         if hit.get("text"):
             text += "\nHeard: %s" % hit["text"]
-        try:
-            if self.backend == "telegram":
-                t = self.cfg["telegram"]
-                r = requests.post(
-                    "https://api.telegram.org/bot%s/sendMessage" % t["bot_token"],
-                    json={"chat_id": t["chat_id"], "text": text}, timeout=10)
-                r.raise_for_status()
-            elif self.backend == "ntfy":
-                requests.post(self.cfg["ntfy"]["url"], data=text.encode(), timeout=10).raise_for_status()
-            else:
-                raise ValueError("unknown notify.backend: %s" % self.backend)
-            log.info("NOTIFY ok: %s", text.replace("\n", " | "))
-        except Exception as exc:
-            log.error("NOTIFY failed: %s", exc)
+        for ch in self.channels:
+            try:
+                if ch == "telegram":
+                    t = self.cfg["telegram"]
+                    base = t.get("api_base", "https://api.telegram.org").rstrip("/")
+                    r = requests.post(
+                        "%s/bot%s/sendMessage" % (base, t["bot_token"]),
+                        json={"chat_id": t["chat_id"], "text": text}, timeout=10)
+                    r.raise_for_status()
+                elif ch == "ntfy":
+                    requests.post(self.cfg["ntfy"]["url"], data=text.encode(), timeout=10).raise_for_status()
+                else:
+                    raise ValueError("unknown notify.backend: %s" % ch)
+                log.info("NOTIFY ok (%s): %s", ch, text.replace("\n", " | "))
+            except Exception as exc:
+                log.error("NOTIFY %s failed: %s", ch, exc)
 
 
 def asr_loop(asr, notifier, source, q):

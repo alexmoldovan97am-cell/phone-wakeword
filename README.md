@@ -47,6 +47,8 @@ What each line of `server/requirements.txt` is for:
 | `onnxruntime>=1.23.2` | runs the GigaAM ONNX graphs on CPU |
 | `sentencepiece==0.2.2` | GigaAM tokenizer (model tokens → text) |
 
+Notifications go out to Telegram, ntfy, or **both** (`notify.backend: both`).
+
 ### 2.2 Install the GigaAM model (local ASR confirmation)
 
 Spot only **arms** on the wake word; GigaAM then transcribes the fragment and
@@ -93,7 +95,7 @@ wake:
   words: ["computer"]        # your wake word: any word or phrase (several allowed)
   langs: ["ro", "en"]        # the language(s) you pronounce it in
 notify:
-  backend: telegram
+  backend: telegram          # telegram, ntfy, or both
   telegram:
     bot_token: "123456:TOKEN_FROM_BOTFATHER"
     chat_id: "123456789"
@@ -246,6 +248,7 @@ Say the word on the phone → within 1–2 s Telegram delivers
 | app shows `Live` but nothing triggers | `score_threshold` too high → lower it; the word is not pronounced as the lexicon expects (wrong `langs`); speak more clearly; check with `--selftest` on your own recording |
 | false positives | raise `score_threshold` toward `-1.0`, or `min_words: 2`, or a longer `cooldown_seconds` |
 | app dies in the background | Battery → Unrestricted; allow autostart (Chinese OEMs) |
+| want both channels | set `notify.backend: both` and fill in both `notify.telegram` and `notify.ntfy`; each channel is sent independently (one failing does not block the other) |
 | port is public | anyone can stream audio into it (only your word triggers, but it costs CPU) — put it behind a firewall or Tailscale and set `listen.host` to `127.0.0.1`/the Tailscale IP |
 | `--check` fails downloading models | the server has no internet on first run; Alkove models are cached in `~/.cache/alkove` |
 
