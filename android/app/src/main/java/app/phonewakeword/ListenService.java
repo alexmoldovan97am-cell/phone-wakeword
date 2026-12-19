@@ -1,4 +1,4 @@
-package app.gogule.keywordmic;
+package app.phonewakeword;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -23,8 +23,8 @@ import java.net.Socket;
  * mumble-keyword-bot-ul de pe VPS; botul detecteaza fraza pe masura ce vorbesti.
  */
 public class ListenService extends Service {
-    public static final String ACTION_START = "app.gogule.keywordmic.START";
-    public static final String ACTION_STOP = "app.gogule.keywordmic.STOP";
+    public static final String ACTION_START = "app.phonewakeword.START";
+    public static final String ACTION_STOP = "app.phonewakeword.STOP";
 
     static volatile String STATUS = "Oprit";
     static volatile int LEVEL = 0;

@@ -45,14 +45,19 @@ Minim de schimbat:
 
 ```yaml
 wake:
-  words: ["gogule"]     # cuvintele care declanșează (poți pune mai multe)
-  langs: ["ro"]         # limba în care le pronunți
+  words: ["computer"]        # wake word-ul tău: orice cuvânt sau frază (poți pune mai multe)
+  langs: ["ro", "en"]        # limba în care le pronunți
 notify:
   backend: telegram
   telegram:
     bot_token: "123456:TOKEN_DE_LA_BOTFATHER"
     chat_id: "123456789"
 ```
+
+**Alege-ți wake word-ul:** nu e fix — pui în `wake.words` orice cuvânt sau
+frază („computer", „jarvis", „hei assistant", numele tău) și în `wake.langs`
+limba în care îl pronunți. Nu se antrenează nimic: Alkove Spot compilează
+cuvântul local la pornire. Exemplul din repo e „computer"; schimbă-l cu al tău.
 
 **Cum iei `chat_id`:** scrie `/start` botului tău din Telegram, apoi:
 
@@ -63,13 +68,13 @@ curl -s "https://api.telegram.org/bot<TOKEN>/getUpdates" | grep -o '"chat":{"id"
 ### 2.3 Verificare (fără telefon)
 
 ```bash
-# încarcă modelele și compilează cuvintele
+# încarcă modelele și compilează wake word-ul din config.yml
 venv/bin/python wakeword_bot.py --check
 
 # test offline: orice wav spus cu cuvântul tău -> raw 16 kHz, apoi selftest
 ffmpeg -i wake.wav -ar 16000 -ac 1 -f s16le wake.raw
 venv/bin/python wakeword_bot.py --selftest wake.raw
-# -> hits: [{'words': ['gogule'], 'score': -0.50}]  (cod 0 = trezit, 1 = nu)
+# -> hits: [{'words': ['computer'], 'score': -0.79}]  (cod 0 = trezit, 1 = nu)
 ```
 
 ### 2.4 Pornire
@@ -144,7 +149,7 @@ python3 tools/feed.py <IP_SERVER> 9011 wake.raw
 ```
 
 Spune cuvântul în telefon → în 1–2 s vine mesajul Telegram
-`🔔 Wake word: gogule (score -0.50) — Microfon`.
+`🔔 Wake word: computer (score -0.69) — Microfon`.
 
 ---
 
@@ -152,7 +157,7 @@ Spune cuvântul în telefon → în 1–2 s vine mesajul Telegram
 
 | Setare în `wake:` | Efect |
 |---|---|
-| `words` | lista de cuvinte/fraze care trezesc. Fiecare se compilează din lexiconul limbii |
+| `words` | wake word-ul tău: lista de cuvinte/fraze care trezesc. Fiecare se compilează din lexiconul limbii |
 | `langs` | limba pronunției: `["ro"]`, `["en"]`, sau ambele dacă pronunțați cu accent |
 | `min_words` | câte cuvinte distincte din listă în `arm_window` declanșează. `1` = oricare; `2` = mai strict, mai puține false positive |
 | `score_threshold` | pragul Spot (log-prob, implicit `-1.2`). Mai mic (ex. `-1.5`) = mai sensibil; mai mare (ex. `-1.0`) = mai strict |

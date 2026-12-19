@@ -1,11 +1,11 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace 'app.gogule.keywordmic'
+    namespace 'app.phonewakeword'
     compileSdk 34
 
     defaultConfig {
-        applicationId "app.gogule.keywordmic"
+        applicationId "app.phonewakeword"
         minSdk 26
         targetSdk 34
         versionCode 1

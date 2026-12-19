@@ -4,10 +4,11 @@ listen:
   name: Microfon       # numele afișat în notificare
 
 wake:
-  # Cuvintele care declanșează. Orice cuvânt din listă e compilat de Alkove Spot
-  # (open-vocabulary, offline). Schimbă-le cu ce vrei tu.
-  words: ["gogule"]
-  langs: ["ro"]        # limba în care e pronunțat cuvântul: "ro", "en", etc.
+  # AICI pui wake word-ul TĂU: orice cuvânt sau frază (ex. "computer", "jarvis",
+  # "hei assistant"). Fiecare cuvânt din listă e compilat local de Alkove Spot
+  # (open-vocabulary, offline) — nu trebuie antrenat nimic.
+  words: ["computer"]
+  langs: ["ro", "en"]  # limba în care pronunți cuvântul (poți pune mai multe)
   context: anywhere    # "anywhere" = prinde cuvântul și în mijlocul frazei
   min_words: 1         # câte cuvinte distincte din listă în fereastră = wake
   arm_window: 4.0      # secunde în care trebuie să apară cuvintele

@@ -1,4 +1,4 @@
-package app.gogule.keywordmic;
+package app.phonewakeword;
 
 import android.Manifest;
 import android.app.Activity;
