@@ -18,8 +18,9 @@ discarded. The only thing leaving the server is the notification message.
 ## 1. What you need
 
 - **your own Linux VPS** (any provider — Hetzner, DigitalOcean, Contabo, etc.;
-  1 vCPU and 2 GB RAM recommended because GigaAM uses ~700 MB; 1 GB is enough
-  with `asr.enabled: false`) with Python 3.10–3.12 and internet access
+  CPU-only, no GPU needed: 1 vCPU works; 2 GB RAM minimum and 4 GB comfortable
+  because GigaAM peaks at ~1.2 GB; 1 GB is enough only with `asr.enabled: false`)
+  with Python 3.10–3.12 and internet access
   (first run downloads the Alkove models, ~5 MB, into `~/.cache/alkove`)
 - an Android phone, Android 8+ (minSdk 26)
 - a Telegram bot: token from [@BotFather](https://t.me/BotFather) and your chat id
@@ -103,7 +104,10 @@ server/models/gigaam-multilingual-v2-int4/
   multilingual_v2_rnnt_raw_tokenizer.model
 ```
 
-Cost: ~700 MB RAM while loaded, ~1–2 s per confirmation, CPU only. To skip
+Cost: CPU only (onnxruntime CPUExecutionProvider), ~1.2 GB RAM peak with
+prepacking on (same as keyword-bot) — or ~700 MB with `session.disable_prepacking=1`
+in `gigaam_asr.py` (~4x slower decode); ~1–2 s decode per confirmation on a
+multi-core CPU, ~3–4 s on a single core. To skip
 GigaAM entirely (no download, low RAM, Spot-only, more false positives) set
 `asr.enabled: false` in `config.yml`.
 
@@ -306,8 +310,8 @@ Say the word on the phone → within 1–2 s Telegram delivers
   → notification only on match. The newest connection wins (one active source
   at a time).
 - Fully offline: Spot and GigaAM run locally on CPU; ~2% of one core for Spot
-  per audio stream, ~700 MB RAM for GigaAM (loaded once) and ~1–2 s per
-  confirmation. Nothing leaves the host except the Telegram/ntfy message.
+  per audio stream, ~1.2 GB RAM peak for GigaAM (loaded once) and ~1–4 s per
+  confirmation depending on cores. Nothing leaves the host except the Telegram/ntfy message.
 
 ## Repo layout
 
