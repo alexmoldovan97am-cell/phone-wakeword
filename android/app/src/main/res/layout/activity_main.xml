@@ -13,7 +13,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:maxLines="4"
-        android:text="Oprit"
+        android:text="Stopped"
         android:textColor="#FFFFFF"
         android:textSize="16sp" />
 
@@ -22,7 +22,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="nivel 0"
+        android:text="level 0"
         android:textColor="#888888"
         android:textSize="12sp" />
 
@@ -30,7 +30,7 @@
         android:id="@+id/host"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="IP server (ex. 192.168.1.10)"
+        android:hint="Server IP (e.g. 192.168.1.10)"
         android:inputType="text"
         android:textColor="#FFFFFF"
         android:textColorHint="#666666" />
@@ -56,5 +56,5 @@
         android:layout_height="64dp"
         android:layout_marginTop="12dp"
         android:minWidth="160dp"
-        android:text="Porneste" />
+        android:text="Start" />
 </LinearLayout>

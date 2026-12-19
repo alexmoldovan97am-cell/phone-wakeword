@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             status.setText(ListenService.STATUS);
-            level.setText("nivel " + ListenService.LEVEL + "  sens x" + ListenService.GAIN);
+            level.setText("level " + ListenService.LEVEL + "  gain x" + ListenService.GAIN);
             if (running != ListenService.ACTIVE) {
                 running = ListenService.ACTIVE;
                 render();
@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
             else ensurePerms();
         });
         if (running) start();
-        else status.setText("Oprit");
+        else status.setText("Stopped");
         render();
         tick.postDelayed(ui, 150);
     }
@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
                 == PackageManager.PERMISSION_GRANTED) {
             start();
         } else {
-            status.setText("Fara microfon");
+            status.setText("No microphone");
         }
     }
 
@@ -138,6 +138,6 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
-        toggle.setText(running ? "Opreste" : "Porneste");
+        toggle.setText(running ? "Stop" : "Start");
     }
 }

@@ -1,24 +1,24 @@
 listen:
-  host: 0.0.0.0        # 127.0.0.1 dacă pui un tunel (Tailscale/SSH) în față
+  host: 0.0.0.0        # 127.0.0.1 if you put a tunnel (Tailscale/SSH) in front
   port: 9011
-  name: Microfon       # numele afișat în notificare
+  name: Microfon       # name shown in the notification
 
 wake:
-  # AICI pui wake word-ul TĂU: orice cuvânt sau frază (ex. "computer", "jarvis",
-  # "hei assistant"). Fiecare cuvânt din listă e compilat local de Alkove Spot
-  # (open-vocabulary, offline) — nu trebuie antrenat nimic.
+  # YOUR wake word goes here: any word or phrase (e.g. "computer", "jarvis",
+  # "hey assistant"). Each word in the list is compiled locally by Alkove Spot
+  # (open-vocabulary, offline) — nothing needs training.
   words: ["computer"]
-  langs: ["ro", "en"]  # limba în care pronunți cuvântul (poți pune mai multe)
-  context: anywhere    # "anywhere" = prinde cuvântul și în mijlocul frazei
-  min_words: 1         # câte cuvinte distincte din listă în fereastră = wake
-  arm_window: 4.0      # secunde în care trebuie să apară cuvintele
-  score_threshold: -1.2  # prag Spot (log-prob): mai mic = mai sensibil
+  langs: ["ro", "en"]  # language(s) you pronounce the word in
+  context: anywhere    # "anywhere" = catches the word mid-sentence too
+  min_words: 1         # distinct words from the list within arm_window = wake
+  arm_window: 4.0      # seconds in which the words must appear
+  score_threshold: -1.2  # Spot threshold (log-prob): lower = more sensitive
   cooldown_seconds: 5.0
 
 notify:
-  backend: telegram    # telegram sau ntfy
+  backend: telegram    # telegram or ntfy
   telegram:
-    bot_token: "123456:TOKEN_DE_LA_BOTFATHER"
+    bot_token: "123456:TOKEN_FROM_BOTFATHER"
     chat_id: "123456789"
   # ntfy:
-  #   url: "https://ntfy.sh/topicul-tau"
+  #   url: "https://ntfy.sh/your-topic"

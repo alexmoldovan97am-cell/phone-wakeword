@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Trimite un fișier PCM brut (16 kHz s16le mono) la serverul de wakeword,
-în cadre de 20 ms, ca să testezi fără telefon.
+"""Stream a raw PCM file (16 kHz s16le mono) to the wakeword server in 20 ms
+frames, to test without a phone.
 
     python3 feed.py 127.0.0.1 9011 wake.raw
 """

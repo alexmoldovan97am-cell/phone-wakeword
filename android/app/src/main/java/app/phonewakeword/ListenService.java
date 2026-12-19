@@ -19,16 +19,16 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 
 /**
- * Asculta continuu microfonul si trimite PCM 16 kHz in timp real (TCP) catre
- * mumble-keyword-bot-ul de pe VPS; botul detecteaza fraza pe masura ce vorbesti.
+ * Continuously listens to the microphone and streams 16 kHz PCM in real time
+ * (TCP) to the wakeword server, which detects the wake word as you speak.
  */
 public class ListenService extends Service {
     public static final String ACTION_START = "app.phonewakeword.START";
     public static final String ACTION_STOP = "app.phonewakeword.STOP";
 
-    static volatile String STATUS = "Oprit";
+    static volatile String STATUS = "Stopped";
     static volatile int LEVEL = 0;
-    static volatile int GAIN = 4;   // amplificare microfon 1..16
+    static volatile int GAIN = 4;   // mic gain 1..16
     static volatile boolean ACTIVE = false;
 
     private static final String TAG = "keywordmic";
@@ -49,7 +49,7 @@ public class ListenService extends Service {
         super.onCreate();
         getSystemService(NotificationManager.class)
                 .createNotificationChannel(new NotificationChannel(
-                        CHANNEL, "Ascultare", NotificationManager.IMPORTANCE_LOW));
+                        CHANNEL, "Listening", NotificationManager.IMPORTANCE_LOW));
     }
 
     @Override
@@ -79,13 +79,13 @@ public class ListenService extends Service {
                 new Intent(this, ListenService.class).setAction(ACTION_STOP),
                 PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
-                .setContentTitle("Keyword Bot")
-                .setContentText("Ascult continuu")
+                .setContentTitle("Phone Wakeword")
+                .setContentText("Listening continuously")
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setOngoing(true)
                 .setContentIntent(open)
                 .addAction(new Notification.Action.Builder(
-                        android.R.drawable.ic_media_pause, "Opreste", stop).build())
+                        android.R.drawable.ic_media_pause, "Stop", stop).build())
                 .build();
     }
 
@@ -111,7 +111,7 @@ public class ListenService extends Service {
     private void loop() {
         rec = openRec();
         if (rec == null) {
-            STATUS = "Microfon indisponibil";
+            STATUS = "Microphone unavailable";
             running = false;
             ACTIVE = false;
             stopSelf();
@@ -119,18 +119,18 @@ public class ListenService extends Service {
         }
         int rate = rec.getSampleRate();
         int step = Math.max(1, rate / RATE);      // 48000 -> 3
-        int rawFrame = rate / 50 * 2;             // 20 ms la rata nativa
+        int rawFrame = rate / 50 * 2;             // 20 ms at native rate
         byte[] raw = new byte[rawFrame];
         byte[] f16 = new byte[rawFrame];
         byte[] scaled = new byte[rawFrame * 16];
         OutputStream out = null;
 
-        STATUS = "Ascult...";
+        STATUS = "Listening...";
         try {
             rec.startRecording();
         } catch (Exception e) {
             Log.e(TAG, "start: " + e);
-            STATUS = "Microfon blocat";
+            STATUS = "Microphone blocked";
             running = false;
             ACTIVE = false;
             stopSelf();
@@ -158,7 +158,7 @@ public class ListenService extends Service {
                     String host = p.getString("host", "").trim();
                     int port = p.getInt("port", 9011);
                     if (host.isEmpty()) {
-                        STATUS = "Seteaza host in aplicatie";
+                        STATUS = "Set host in the app";
                         sleep(1000);
                         continue;
                     }
@@ -167,7 +167,7 @@ public class ListenService extends Service {
                     out = sock.getOutputStream();
                     STATUS = "Live";
                 } catch (Exception e) {
-                    STATUS = "Reconectare: " + e.getClass().getSimpleName();
+                    STATUS = "Reconnecting: " + e.getClass().getSimpleName();
                     sleep(1000);
                     continue;
                 }
@@ -192,7 +192,7 @@ public class ListenService extends Service {
                 } catch (Exception ignored) {
                 }
                 out = null;
-                STATUS = "Reconectare...";
+                STATUS = "Reconnecting...";
                 sleep(500);
             }
         }
@@ -207,10 +207,10 @@ public class ListenService extends Service {
             if (sock != null) sock.close();
         } catch (Exception ignored) {
         }
-        STATUS = "Oprit";
+        STATUS = "Stopped";
     }
 
-    /** Rata nativa -> 16 kHz s16 mono: media a 'step' esantioane. Intoarce bytes scrisi. */
+    /** Native rate -> 16 kHz s16 mono: average every 'step' samples. Returns bytes written. */
     private static int down(byte[] in, int n, byte[] out, int step) {
         int samples = n / 2;
         int o = 0;
@@ -266,7 +266,7 @@ public class ListenService extends Service {
         }
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         stopForeground(STOP_FOREGROUND_REMOVE);
-        STATUS = "Oprit";
+        STATUS = "Stopped";
     }
 
     @Override
