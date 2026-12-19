@@ -8,3 +8,4 @@ android/build/
 android/app/build/
 *.raw
 *.wav
+server/models/

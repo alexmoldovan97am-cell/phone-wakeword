@@ -14,6 +14,23 @@ wake:
   arm_window: 4.0      # seconds in which the words must appear
   score_threshold: -1.2  # Spot threshold (log-prob): lower = more sensitive
   cooldown_seconds: 5.0
+  preroll_seconds: 3.0   # audio kept before the wake word for GigaAM confirmation
+
+# Local ASR confirmation (GigaAM). Spot only ARMS on the wake word; GigaAM
+# transcribes the fragment and the full phrase in wake.words must fuzzy-match
+# before a notification is sent. Set enabled: false to skip GigaAM entirely
+# (Spot-only mode: any Spot hit notifies, lower RAM, more false positives).
+asr:
+  enabled: true
+  backend: gigaam
+  model_path: ./models/gigaam-multilingual-v2-int4
+  language: ro
+  cpu_threads: 4
+  min_match: 0.7         # fraction of wake.words that must match the transcription
+  word_sim: 0.65         # per-word fuzzy similarity threshold
+  silence_seconds: 0.6   # trailing silence that ends the fragment
+  max_utterance_seconds: 5.0
+  energy_threshold: 40   # RMS under this counts as silence
 
 notify:
   backend: telegram    # telegram or ntfy

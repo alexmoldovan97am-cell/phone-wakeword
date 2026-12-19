@@ -1,9 +1,10 @@
 # phone-wakeword — a wake word on your phone, keyword-bot style
 
 A wake word on any Android phone: the app streams the microphone in real time to
-a small Python server that listens with **Alkove Spot** (on-device, offline
-open-vocabulary keyword spotting — no ASR, no cloud) and sends a **Telegram**
-(or ntfy) notification when it hears the word you chose.
+a small Python server that spots the word with **Alkove Spot** (on-device,
+offline open-vocabulary keyword spotting), confirms the phrase with **GigaAM**
+(local offline ASR, like the keyword-bot) and sends a **Telegram** (or ntfy)
+notification when you say the word you chose.
 
 ```
 Phone (app "Phone Wakeword") ──TCP 9011, PCM 16 kHz──▶ Python server (Alkove Spot) ──▶ Telegram / ntfy
@@ -26,15 +27,59 @@ discarded. The only thing leaving the server is the notification message.
 
 ## 2. The server — step by step
 
-### 2.1 Install
+### 2.1 Install (requirements explained, with every command)
 
 ```bash
 git clone <REPO_URL> phone-wakeword && cd phone-wakeword/server
-python3.12 -m venv venv
-venv/bin/pip install -r requirements.txt
+python3.12 -m venv venv                      # isolated Python env
+venv/bin/pip install --upgrade pip           # optional, avoids old resolver issues
+venv/bin/pip install -r requirements.txt     # installs ALL deps below in one go
 ```
 
-### 2.2 Configure
+What each line of `server/requirements.txt` is for:
+
+| Package | Why it is needed |
+|---|---|
+| `alkove==0.6.0` | Alkove Spot — on-device wake-word spotting (open vocabulary, offline). Downloads its ~5 MB models on first run into `~/.cache/alkove`. |
+| `numpy>=1.21` | audio buffers (float32) for Spot and GigaAM |
+| `PyYAML==6.0.1` | reads `config.yml` |
+| `requests==2.31.0` | sends the Telegram / ntfy notification |
+| `onnxruntime>=1.23.2` | runs the GigaAM ONNX graphs on CPU |
+| `sentencepiece==0.2.2` | GigaAM tokenizer (model tokens → text) |
+
+### 2.2 Install the GigaAM model (local ASR confirmation)
+
+Spot only **arms** on the wake word; GigaAM then transcribes the fragment and
+the full phrase must match before a notification is sent (same idea as the
+keyword-bot). The model is not in git (~519 MB); download it into
+`server/models/`:
+
+```bash
+venv/bin/pip install huggingface_hub          # downloader tool (one-off)
+venv/bin/huggingface-cli download ai-babai/gigaam-multilingual-v2-onnx \
+    --include "int4/*" --local-dir models/hf
+mv models/hf/int4 models/gigaam-multilingual-v2-int4
+rm -rf models/hf
+cd models/gigaam-multilingual-v2-int4 && sha256sum -c --ignore-missing SHA256SUMS && cd ../..
+```
+
+Resulting layout expected by `config.yml` (`asr.model_path`):
+
+```
+server/models/gigaam-multilingual-v2-int4/
+  config.json  manifest.json  SHA256SUMS
+  multilingual_v2_rnnt_encoder.int4.onnx        # 496 MB
+  multilingual_v2_rnnt_advance.onnx
+  multilingual_v2_rnnt_mel.npz
+  multilingual_v2_rnnt_e2e_tokenizer.model
+  multilingual_v2_rnnt_raw_tokenizer.model
+```
+
+Cost: ~700 MB RAM while loaded, ~1–2 s per confirmation, CPU only. To skip
+GigaAM entirely (no download, low RAM, Spot-only, more false positives) set
+`asr.enabled: false` in `config.yml`.
+
+### 2.3 Configure
 
 ```bash
 cp config.example.yml config.yml
@@ -58,7 +103,8 @@ notify:
 like in `wake.words` ("computer", "jarvis", "hey assistant", your name) and set
 `wake.langs` to the language you say it in. Nothing needs training: Alkove Spot
 compiles the word locally at startup. The repo example is "computer"; replace it
-with yours.
+with yours. GigaAM confirmation is on by default (`asr.enabled: true`, model from
+step 2.2); set `asr.enabled: false` to skip it (Spot-only).
 
 **Getting `chat_id`:** send `/start` to your bot in Telegram, then:
 
@@ -66,31 +112,36 @@ with yours.
 curl -s "https://api.telegram.org/bot<TOKEN>/getUpdates" | grep -o '"chat":{"id":[-0-9]*'
 ```
 
-### 2.3 Verify (without the phone)
+### 2.4 Verify (without the phone)
 
 ```bash
-# loads the models and compiles the wake word from config.yml
+# loads Alkove Spot + GigaAM and compiles the wake word from config.yml
 venv/bin/python wakeword_bot.py --check
+# -> OK: 1 wake word(s) compiled, threshold -1.20, asr: gigaam
 
 # offline test: any wav saying your wake word -> raw 16 kHz, then selftest
 ffmpeg -i wake.wav -ar 16000 -ac 1 -f s16le wake.raw
 venv/bin/python wakeword_bot.py --selftest wake.raw
-# -> hits: [{'words': ['computer'], 'score': -0.69}]  (exit 0 = woke, 1 = no hit)
+# -> hits: [{'words': ['computer'], 'score': -0.69, 'heard': 'Computer, ...', 'ratio': 1.0}]
+# exit 0 = confirmed, 1 = no hit
+# tip: append ~1.5 s of silence at the end of the wav so GigaAM closes the fragment
 ```
 
-### 2.4 Run
+### 2.5 Run
 
 ```bash
 venv/bin/python wakeword_bot.py -c config.yml
 ```
 
-The log shows `listening on 0.0.0.0:9011`, `phone connected from <ip>` when the
-phone connects, and on detection: `WAKE words=[...] score=...` plus `NOTIFY ok`.
+The log shows `listening on 0.0.0.0:9011 (wake words: computer, asr: gigaam)`,
+`phone connected from <ip>` when the phone connects, `ARM words=[...] -> GigaAM`
+when Spot hears the wake word, then `CONFIRM phrase=... ratio=1.00` (or
+`REJECT heard=...`) and `NOTIFY ok`.
 
 Open the port in your firewall (e.g. `ufw allow 9011/tcp` or the VPS security
 group rule).
 
-### 2.5 As a systemd service (starts on boot)
+### 2.6 As a systemd service (starts on boot)
 
 ```bash
 sudo cp server/wakeword-bot.service /etc/systemd/system/
@@ -163,6 +214,18 @@ Say the word on the phone → within 1–2 s Telegram delivers
 | `langs` | pronunciation language: `["ro"]`, `["en"]`, or both if you speak with an accent |
 | `min_words` | how many distinct words from the list inside `arm_window` trigger. `1` = any; `2` = stricter, fewer false positives |
 | `score_threshold` | Spot threshold (log-prob, default `-1.2`). Lower (e.g. `-1.5`) = more sensitive; higher (e.g. `-1.0`) = stricter |
+| `preroll_seconds` | audio kept before the wake word (part of the fragment GigaAM confirms) |
+
+| Setting under `asr:` | Effect |
+|---|---|
+| `enabled` | `true` = GigaAM confirms before notifying; `false` = Spot-only |
+| `model_path` | GigaAM package dir (relative to `config.yml`) |
+| `language` | GigaAM language hint (`ro`, `en`, ...) |
+| `cpu_threads` | ONNX threads |
+| `min_match` | fraction of `wake.words` that must match the transcription (0.7 = 70%) |
+| `word_sim` | per-word fuzzy similarity threshold |
+| `silence_seconds` | trailing silence that closes the fragment |
+| `max_utterance_seconds` | fragment cap |
 | `arm_window` | seconds within which the words must appear (default 4 s) |
 | `cooldown_seconds` | pause between two notifications for the same word |
 
@@ -196,18 +259,24 @@ Say the word on the phone → within 1–2 s Telegram delivers
 - **The server** (`server/wakeword_bot.py`): listens on TCP, splits into 30 ms
   blocks and feeds them to `alkove.Listener` (Spot, `anywhere` context); a
   sliding window of spotted words → when the number of distinct words ≥
-  `min_words` and cooldown has passed → notification. The newest connection
-  wins (one active source at a time).
-- No ASR, no cloud: matching happens locally on 16 kHz; ~2% of one core per
-  audio stream.
+  `min_words` and cooldown has passed → Spot ARMS, the rolling buffer (preroll
+  + speech until trailing silence) goes to GigaAM (`server/gigaam_asr.py`), the
+  transcription is fuzzy-matched against `wake.words` (`min_match`, `word_sim`)
+  → notification only on match. The newest connection wins (one active source
+  at a time).
+- Fully offline: Spot and GigaAM run locally on CPU; ~2% of one core for Spot
+  per audio stream, ~700 MB RAM for GigaAM (loaded once) and ~1–2 s per
+  confirmation. Nothing leaves the host except the Telegram/ntfy message.
 
 ## Repo layout
 
 ```
 README.md
-server/wakeword_bot.py        the server (TCP → Spot → notification)
+server/wakeword_bot.py        the server (TCP → Spot → GigaAM confirm → notification)
+server/gigaam_asr.py          GigaAM ONNX wrapper (from ai-babai/gigaam-multilingual-v2-onnx, MIT)
 server/config.example.yml     example configuration
-server/requirements.txt       Python dependencies
+server/requirements.txt       Python dependencies (each line commented)
+server/models/                GigaAM weights (download, not in git)
 server/wakeword-bot.service   systemd unit
 tools/feed.py                 stream a raw 16 kHz file into the server (test without phone)
 android/                      Android app source (build with Gradle/Android Studio)

@@ -1,4 +1,13 @@
-alkove==0.6.0
-numpy>=1.21
-PyYAML==6.0.1
-requests==2.31.0
+# --- server core ---
+alkove==0.6.0          # Alkove Spot: on-device wake-word spotting (downloads ~5 MB models on first run)
+numpy>=1.21            # float32 audio buffers for Spot / GigaAM
+PyYAML==6.0.1          # reads config.yml
+requests==2.31.0       # Telegram / ntfy HTTP notifications
+
+# --- GigaAM local ASR confirmation (optional: skip only if asr.enabled: false) ---
+onnxruntime>=1.23.2    # runs the GigaAM ONNX graphs on CPU
+sentencepiece==0.2.2   # GigaAM tokenizer (turns model tokens into text)
+
+# Install everything with:
+#   python3.12 -m venv venv
+#   venv/bin/pip install -r requirements.txt
