@@ -136,12 +136,12 @@ curl -s "https://api.telegram.org/bot<TOKEN>/getUpdates" | grep -o '"chat":{"id"
 ```bash
 # loads Alkove Spot + GigaAM and compiles the wake word from config.yml
 venv/bin/python wakeword_bot.py --check
-# -> OK: 1 wake word(s) compiled, threshold -1.20, asr: gigaam
+# -> OK: 1 wake word(s) compiled, threshold -2.00, asr: gigaam
 
 # offline test: any wav saying your wake word -> raw 16 kHz, then selftest
 ffmpeg -i wake.wav -ar 16000 -ac 1 -f s16le wake.raw
 venv/bin/python wakeword_bot.py --selftest wake.raw
-# -> hits: [{'words': ['computer'], 'score': -0.69, 'heard': 'Computer, ...', 'ratio': 1.0}]
+# -> hits: [{'words': ['computer'], 'score': -1.99, 'heard': 'Computer, ...', 'ratio': 1.0}]
 # exit 0 = confirmed, 1 = no hit
 # tip: append ~1.5 s of silence at the end of the wav so GigaAM closes the fragment
 ```
@@ -221,7 +221,7 @@ python3 tools/feed.py <SERVER_IP> 9011 wake.raw
 ```
 
 Say the word on the phone → within 1–2 s Telegram delivers
-`🔔 Wake word: computer (score -0.69) — Microfon`.
+`🔔 Wake word: computer (score -1.99) — Microfon`.
 
 ---
 
@@ -232,7 +232,7 @@ Say the word on the phone → within 1–2 s Telegram delivers
 | `words` | your wake word: the list of words/phrases that trigger. Each is compiled from the language lexicon |
 | `langs` | pronunciation language: `["ro"]`, `["en"]`, or both if you speak with an accent |
 | `min_words` | how many distinct words from the list inside `arm_window` trigger. `1` = any; `2` = stricter, fewer false positives |
-| `score_threshold` | Spot threshold (log-prob, default `-1.2`). Lower (e.g. `-1.5`) = more sensitive; higher (e.g. `-1.0`) = stricter |
+| `score_threshold` | Spot threshold (log-prob, default `-2.0`, same as keyword-bot). Lower = more sensitive; higher (e.g. `-1.0`) = stricter |
 | `preroll_seconds` | audio kept before the wake word (part of the fragment GigaAM confirms) |
 
 | Setting under `asr:` | Effect |
@@ -240,20 +240,32 @@ Say the word on the phone → within 1–2 s Telegram delivers
 | `enabled` | `true` = GigaAM confirms before notifying; `false` = Spot-only |
 | `model_path` | GigaAM package dir (relative to `config.yml`) |
 | `language` | GigaAM language hint (`ro`, `en`, ...) |
-| `cpu_threads` | ONNX threads |
-| `min_match` | fraction of `wake.words` that must match the transcription (0.7 = 70%) |
-| `word_sim` | per-word fuzzy similarity threshold |
-| `silence_seconds` | trailing silence that closes the fragment |
+| `cpu_threads` | ONNX threads (default `8`, same as keyword-bot) |
+| `min_match` | fraction of `wake.words` that must match the transcription (default `1.0` = whole phrase) |
+| `word_sim` | per-word fuzzy similarity threshold (default `1.0`) |
+| `match_order` | `true` = wake words must appear in order (default `false`) |
+| `exact_short_words` | <= 3-char words need similarity >= 0.85 (default `true`) |
+| `min_speech_seconds` | reject fragments with less voiced audio (default `0.4`) |
+| `min_fragment_rms` | reject fragments quieter than this (default `30`) |
+| `max_hyp_words` / `max_word_repeats` | hallucination filter (defaults `30` / `2`) |
+| `silence_seconds` | trailing silence that closes the fragment (default `0.35`) |
 | `max_utterance_seconds` | fragment cap |
-| `arm_window` | seconds within which the words must appear (default 4 s) |
-| `cooldown_seconds` | pause between two notifications for the same word |
+| `arm_window` | seconds within which the words must appear (default 5 s) |
+| `cooldown_seconds` | pause between two notifications for the same word (default 8 s) |
+| `energy_gate` | skip silence frames before Spot (~3x less CPU), default `true` |
+| `gate_hangover_seconds` | keep feeding Spot this long after speech stops (default 0.5 s) |
 
 - **Short words** ("stop", "go") can produce false positives: use `min_words: 2`
   with two words, or a longer/distinctive word.
 - **Multi-word phrases**: put every word in `words` and set `min_words` to their
   count (or lower if any single word should trigger).
-- **Starting point**: `min_words: 1` + `score_threshold: -1.2`, same as the
-  keyword-bot; adjust for your voice and phone.
+- **Defaults** are copied 1:1 from the working Mumble keyword-bot (Spot
+  threshold `-2.0`, `arm_window: 5.0`, `preroll_seconds: 3.0`,
+  `cooldown_seconds: 8.0`, `energy_gate: true` + `gate_hangover_seconds: 0.5`,
+  GigaAM `cpu_threads: 8`, `min_match: 1.0`, `word_sim: 1.0`,
+  `exact_short_words: true`, `silence_seconds: 0.35`, `energy_threshold: 40`,
+  `min_speech_seconds: 0.4`, `min_fragment_rms: 30`, `max_hyp_words: 30`,
+  `max_word_repeats: 2`). Only `wake.words` / `wake.langs` are yours to choose.
 
 ---
 

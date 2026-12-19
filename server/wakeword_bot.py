@@ -2,8 +2,9 @@
 """Phone wakeword server.
 
 Phone app streams mic audio as raw PCM (16 kHz, s16le, mono) over TCP.
-Alkove Spot spots the configured wake words on-device; GigaAM (local, offline)
-confirms the whole phrase before the server sends a Telegram message (or ntfy).
+Pipeline mirrors the Mumble keyword-bot:
+  energy gate -> Alkove Spot (counts wake words) -> rolling buffer ->
+  GigaAM local ASR -> fuzzy phrase match -> Telegram / ntfy notification.
 """
 import argparse
 import difflib
@@ -32,36 +33,74 @@ def norm_words(s):
     return [w for w in s.split() if w]
 
 
-def phrase_match(target, hyp, word_sim=0.65):
-    """Ordered greedy fuzzy match. Returns (ratio, matched target words)."""
-    if not target:
+def phrase_match(target_words, hyp_words, word_sim=1.0, exact_short=True, ordered=False):
+    """(ratio, matched target words). Same matcher as the keyword-bot:
+    each target word fuzzy-matches a DISTINCT hypothesis word; extra words
+    between anchors are tolerated. exact_short: <= 3-char words need >= 0.85.
+    ordered=True enforces left-to-right order."""
+    if not target_words:
         return 0.0, []
-    hit, matched, pos = 0, [], 0
-    for tw in target:
+    hit, matched, pos, used = 0, [], 0, set()
+    for tw in target_words:
+        thr = max(word_sim, 0.85) if (exact_short and len(tw) <= 3) else word_sim
         best, bi = -1.0, -1
-        for i in range(pos, len(hyp)):
-            r = difflib.SequenceMatcher(None, tw, hyp[i]).ratio()
+        for i in range(pos if ordered else 0, len(hyp_words)):
+            if i in used:
+                continue
+            r = difflib.SequenceMatcher(None, tw, hyp_words[i], autojunk=False).ratio()
             if r > best:
                 best, bi = r, i
-        if best >= word_sim:
+        if best >= thr:
             hit += 1
             matched.append(tw)
-            pos = bi + 1
-    return hit / len(target), matched
+            used.add(bi)
+            if ordered:
+                pos = bi + 1
+    return hit / len(target_words), matched
+
+
+def is_hallucination(hyp_words, max_repeats=2, max_words=30):
+    """Repeated words/bigrams or too-long output = ASR loop on noise."""
+    if len(hyp_words) > max_words:
+        return True
+    for n in (1, 2):
+        grams = [tuple(hyp_words[i:i + n]) for i in range(len(hyp_words) - n + 1)]
+        if any(grams.count(g) > max_repeats for g in set(grams)):
+            return True
+    return False
+
+
+def trim_silence(pcm, threshold, head=0.2, tail=0.4):
+    """Drop leading silence (keep head s) and trailing silence (keep tail s)."""
+    frame = 960
+    voiced = [i for i in range(0, len(pcm) - frame + 1, frame)
+              if _rms(pcm[i:i + frame]) >= threshold]
+    if not voiced:
+        return pcm
+    start = max(0, voiced[0] - int(32000 * head))
+    end = min(len(pcm), voiced[-1] + frame + int(32000 * tail))
+    return pcm[start:end]
+
+
+def _rms(pcm):
+    x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32)
+    return float(np.sqrt(np.mean(x * x))) if x.size else 0.0
 
 
 class Detector:
-    """Spot wake-word detector. Feed it 16 kHz s16le PCM; get events back."""
+    """Spot wake-word gate. Feed it 16 kHz s16le PCM; get events back."""
 
     def __init__(self, w, asr_enabled=False):
-        self.langs = list(w.get("langs", ["ro"]))
-        self.threshold = float(w.get("score_threshold", -1.2))
+        self.langs = list(w.get("langs", ["ro", "en"]))
+        self.threshold = float(w.get("score_threshold", -2.0))
         self.min_words = int(w.get("min_words", 1))
-        self.arm_window = float(w.get("arm_window", 4.0))
-        self.cooldown = float(w.get("cooldown_seconds", 5.0))
-        self.context = w.get("context", "anywhere")
-        self.asr_enabled = asr_enabled
+        self.arm_window = float(w.get("arm_window", 5.0))
+        self.cooldown = float(w.get("cooldown_seconds", 8.0))
         self.preroll = int(32000 * float(w.get("preroll_seconds", 3.0)))
+        self.context = w.get("context", "anywhere")
+        self.energy_gate = bool(w.get("energy_gate", True))
+        self.gate_hangover = float(w.get("gate_hangover_seconds", 0.5))
+        self.asr_enabled = asr_enabled
         self.models = alkove.Models.load(["spot", "lex"], langs=self.langs)
         lex = alkove.Lex(self.models)
         self.words = [lex.compile(t, self.langs) for t in w["words"]]
@@ -77,38 +116,54 @@ class Detector:
         self.armed = False
         self.armed_at = 0.0
         self.silence = 0.0
+        self.hangover_until = 0.0
+        self.seen_speech = False
         self.armed_words = []
         self.armed_score = 0.0
 
-    def push(self, pcm16, asr_cfg=None):
-        a = asr_cfg or {}
+    def push(self, pcm16, w_cfg=None, a_cfg=None):
+        a = a_cfg or {}
         max_buf = self.preroll * 2 + int(32000 * float(a.get("max_utterance_seconds", 5.0)))
+        energy_thr = int(a.get("energy_threshold", 40))
         self.pending.extend(pcm16)
         events = []
         while len(self.pending) >= BLOCK:
             block = bytes(self.pending[:BLOCK])
             del self.pending[:BLOCK]
             self.clock += 0.03
-            if self.asr_enabled:
-                self.buf.extend(block)
-                if len(self.buf) > max_buf:
-                    del self.buf[:len(self.buf) - max_buf]
-            if self.listener is None:
-                self.listener = alkove.Listener(self.models, self.words, context=self.context)
-            audio = np.frombuffer(block, dtype=np.int16).astype(np.float32) * np.float32(1 / 32768)
-            for heard in self.listener.push(audio):
+            self.buf.extend(block)
+            if len(self.buf) > max_buf:
+                del self.buf[:len(self.buf) - max_buf]
+            rms = _rms(block)
+            if rms >= energy_thr:
+                self.hangover_until = self.clock + self.gate_hangover
+                self.seen_speech = True
+            # keep leading audio: Spot mis-detects when its stream starts on a voiced block
+            skip = self.energy_gate and self.seen_speech and self.clock > self.hangover_until
+            if skip:
+                # reset acoustic state across silence; never splice old speech in
+                self.listener = None
+                heard_list = []
+            else:
+                if self.listener is None:
+                    self.listener = alkove.Listener(self.models, self.words, context=self.context)
+                audio = np.frombuffer(block, dtype=np.int16).astype(np.float32) * np.float32(1 / 32768)
+                heard_list = self.listener.push(audio)
+            for heard in heard_list:
                 for word, score in heard.scores:
                     if score >= self.threshold:
                         self.recent.append((self.clock, word, float(score)))
             while self.recent and self.clock - self.recent[0][0] > self.arm_window:
                 self.recent.popleft()
+            is_speech = rms >= energy_thr
             if self.armed:
-                rms = int(np.sqrt(np.mean((audio * 32768.0) ** 2)))
-                self.silence = 0.0 if rms >= int(a.get("energy_threshold", 40)) else self.silence + 0.03
-                if (self.silence >= float(a.get("silence_seconds", 0.6))
+                self.silence = 0.0 if is_speech else self.silence + 0.03
+                if (self.silence >= float(a.get("silence_seconds", 0.35))
                         or self.clock - self.armed_at >= float(a.get("max_utterance_seconds", 5.0))):
-                    events.append({"type": "fragment", "pcm": bytes(self.buf),
-                                   "words": self.armed_words, "score": self.armed_score})
+                    events.append({
+                        "type": "fragment", "pcm": bytes(self.buf),
+                        "words": self.armed_words, "score": self.armed_score,
+                    })
                     self.armed = False
                     self.buf.clear()
                     self.cooldown_until = self.clock + self.cooldown
@@ -134,24 +189,46 @@ class AsrConfirm:
 
     def __init__(self, cfg, phrases):
         from gigaam_asr import GigaAM
-        self.model = GigaAM(cfg["model_path"], cpu_threads=int(cfg.get("cpu_threads", 4)))
+        self.model = GigaAM(cfg["model_path"], cpu_threads=int(cfg.get("cpu_threads", 8)))
         self.language = cfg.get("language", "ro")
-        self.word_sim = float(cfg.get("word_sim", 0.65))
-        self.min_match = float(cfg.get("min_match", 0.7))
+        self.word_sim = float(cfg.get("word_sim", 1.0))
+        self.min_match = float(cfg.get("min_match", 1.0))
+        self.order = bool(cfg.get("match_order", False))
+        self.exact_short = bool(cfg.get("exact_short_words", True))
+        self.min_speech = float(cfg.get("min_speech_seconds", 0.4))
+        self.min_rms = float(cfg.get("min_fragment_rms", 30))
+        self.energy_thr = int(cfg.get("energy_threshold", 40))
+        self.max_hyp = int(cfg.get("max_hyp_words", 30))
+        self.max_rep = int(cfg.get("max_word_repeats", 2))
         self.phrases = list(phrases)
 
-    def confirm(self, pcm, score):
+    def confirm(self, ev):
+        pcm = trim_silence(ev["pcm"], self.energy_thr)
+        if len(pcm) < int(32000 * self.min_speech):
+            log.info("REJECT reason=insufficient_speech dur=%.2fs", len(pcm) / 32000.0)
+            return None
+        rms = _rms(pcm)
+        if rms < self.min_rms:
+            log.info("REJECT reason=too_quiet rms=%.0f", rms)
+            return None
         audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
-        text = self.model.transcribe(audio, language=self.language)
+        text = self.model.transcribe(audio, language=self.language).strip()
         hyp = norm_words(text)
+        if not hyp:
+            log.info("REJECT reason=empty_transcription")
+            return None
+        if is_hallucination(hyp, max_repeats=self.max_rep, max_words=self.max_hyp):
+            log.info("REJECT reason=hallucination heard=%r", text)
+            return None
         best = (0.0, [], "")
         for phrase in self.phrases:
-            ratio, matched = phrase_match(norm_words(phrase), hyp, self.word_sim)
+            ratio, matched = phrase_match(norm_words(phrase), hyp, self.word_sim,
+                                          exact_short=self.exact_short, ordered=self.order)
             if ratio > best[0]:
                 best = (ratio, matched, phrase)
         ratio, matched, phrase = best
         if ratio >= self.min_match:
-            return {"words": matched or norm_words(phrase), "score": score,
+            return {"words": matched or norm_words(phrase), "score": ev["score"],
                     "text": text, "ratio": ratio}
         log.info("REJECT heard=%r best=%.2f", text, ratio)
         return None
@@ -175,7 +252,8 @@ class Notifier:
                     base = t.get("api_base", "https://api.telegram.org").rstrip("/")
                     r = requests.post(
                         "%s/bot%s/sendMessage" % (base, t["bot_token"]),
-                        json={"chat_id": t["chat_id"], "text": text}, timeout=10)
+                        json={"chat_id": t["chat_id"], "text": text},
+                        timeout=float(t.get("timeout", 10)))
                     r.raise_for_status()
                 elif ch == "ntfy":
                     requests.post(self.cfg["ntfy"]["url"], data=text.encode(), timeout=10).raise_for_status()
@@ -190,7 +268,7 @@ def asr_loop(asr, notifier, source, q):
     while True:
         ev = q.get()
         try:
-            res = asr.confirm(ev["pcm"], ev["score"])
+            res = asr.confirm(ev)
         except Exception as exc:
             log.error("ASR failed: %s", exc)
             continue
@@ -231,7 +309,7 @@ def listen(cfg, detector, notifier, asr=None):
                 if len(data) % 2:
                     data = data[:-1]
                 with det_lock:
-                    events = detector.push(data, cfg.get("asr"))
+                    events = detector.push(data, cfg.get("wake"), cfg.get("asr"))
                 for ev in events:
                     if ev["type"] == "hit":
                         log.info("WAKE words=%s score=%.2f", ev["words"], ev["score"])
@@ -270,11 +348,11 @@ def selftest(cfg, path, asr=None):
     data = open(path, "rb").read()
     hits = []
     for i in range(0, len(data) - 1, 640):
-        for ev in det.push(data[i:i + 640], cfg.get("asr")):
+        for ev in det.push(data[i:i + 640], cfg.get("wake"), cfg.get("asr")):
             if ev["type"] == "hit":
                 hits.append({"words": ev["words"], "score": ev["score"]})
             elif asr is not None:
-                res = asr.confirm(ev["pcm"], ev["score"])
+                res = asr.confirm(ev)
                 if res:
                     hits.append({"words": res["words"], "score": res["score"],
                                  "heard": res["text"], "ratio": round(res["ratio"], 2)})

@@ -8,29 +8,37 @@ wake:
   # "hey assistant"). Each word in the list is compiled locally by Alkove Spot
   # (open-vocabulary, offline) — nothing needs training.
   words: ["computer"]
-  langs: ["ro", "en"]  # language(s) you pronounce the word in
-  context: anywhere    # "anywhere" = catches the word mid-sentence too
-  min_words: 1         # distinct words from the list within arm_window = wake
-  arm_window: 4.0      # seconds in which the words must appear
-  score_threshold: -1.2  # Spot threshold (log-prob): lower = more sensitive
-  cooldown_seconds: 5.0
-  preroll_seconds: 3.0   # audio kept before the wake word for GigaAM confirmation
+  langs: ["ro", "en"]
+  context: anywhere         # catches the word mid-sentence too
+  min_words: 1              # distinct words from the list within arm_window = ARM
+  score_threshold: -2.0     # Spot threshold (log-prob); same as keyword-bot
+  arm_window: 5.0           # seconds in which the wake words must appear
+  preroll_seconds: 3.0      # audio kept before ARM for GigaAM confirmation
+  cooldown_seconds: 8.0     # pause between two ARMs / notifications
+  energy_gate: true         # skip silence frames before Spot (~3x less CPU)
+  gate_hangover_seconds: 0.5  # keep feeding Spot this long after speech stops
 
-# Local ASR confirmation (GigaAM). Spot only ARMS on the wake word; GigaAM
-# transcribes the fragment and the full phrase in wake.words must fuzzy-match
-# before a notification is sent. Set enabled: false to skip GigaAM entirely
-# (Spot-only mode: any Spot hit notifies, lower RAM, more false positives).
+# Local ASR confirmation (GigaAM) — same values as the Mumble keyword-bot.
+# Spot only ARMS on the wake word; GigaAM transcribes the fragment and the
+# phrase in wake.words must fuzzy-match before a notification is sent.
+# Set enabled: false to skip GigaAM (Spot-only: any hit notifies, low RAM).
 asr:
   enabled: true
   backend: gigaam
   model_path: ./models/gigaam-multilingual-v2-int4
   language: ro
-  cpu_threads: 4
-  min_match: 0.7         # fraction of wake.words that must match the transcription
-  word_sim: 0.65         # per-word fuzzy similarity threshold
-  silence_seconds: 0.6   # trailing silence that ends the fragment
-  max_utterance_seconds: 5.0
-  energy_threshold: 40   # RMS under this counts as silence
+  cpu_threads: 8
+  min_match: 1.0             # fraction of wake.words that must match
+  match_order: false         # true = wake words must appear in order
+  word_sim: 1.0              # per-word fuzzy similarity threshold
+  exact_short_words: true    # <= 3-char words need >= 0.85
+  silence_seconds: 0.35      # trailing silence that ends the fragment
+  max_utterance_seconds: 5.0 # includes the 3 s pre-roll
+  energy_threshold: 40       # RMS under this counts as silence
+  min_speech_seconds: 0.4    # reject fragments with less voiced audio
+  min_fragment_rms: 30       # reject fragments quieter than this
+  max_hyp_words: 30          # longer transcription = hallucination loop
+  max_word_repeats: 2        # word/bigram repeated 3+ times = hallucination
 
 notify:
   # telegram, ntfy, or both (both = sends to Telegram AND ntfy, needs both blocks)
@@ -38,5 +46,6 @@ notify:
   telegram:
     bot_token: "123456:TOKEN_FROM_BOTFATHER"
     chat_id: "123456789"
+    timeout: 10
   # ntfy:
   #   url: "https://ntfy.sh/your-topic"
