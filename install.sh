@@ -2,6 +2,7 @@
 # Installs everything the wakeword server needs on a fresh Debian/Ubuntu VPS.
 # Usage: bash install.sh [--no-asr]
 set -euo pipefail
+unset PYTHONPATH PYTHONHOME   # keep pip from "finding" packages outside the venv
 cd "$(dirname "$0")/server"
 
 ASR=1

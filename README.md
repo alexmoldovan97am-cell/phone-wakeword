@@ -104,6 +104,13 @@ server/models/gigaam-multilingual-v2-int4/
   multilingual_v2_rnnt_raw_tokenizer.model
 ```
 
+Precision: INT4 is the default and the best trade-off — the publisher's own
+benchmark shows INT8 is *slower* and bigger with no accuracy gain (formatted
+WER 5.20% INT8 vs 4.85% INT4 on 80 FLEURS clips). To try INT8 anyway, download
+the root package of `ai-babai/gigaam-multilingual-v2-onnx` into
+`server/models/gigaam-multilingual-v2-int8` and point `asr.model_path` to it
+(both manifests are supported; ~+200 MB RAM).
+
 Cost: CPU only (onnxruntime CPUExecutionProvider), ~1.2 GB RAM peak with
 prepacking on (same as keyword-bot) — or ~700 MB with `session.disable_prepacking=1`
 in `gigaam_asr.py` (~4x slower decode); ~1–2 s decode per confirmation on a

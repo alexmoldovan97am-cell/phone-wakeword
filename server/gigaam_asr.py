@@ -36,7 +36,9 @@ class GigaAM:
         # only the e2e (formatted) head is used; raw tokenizer not loaded
         self.tokenizer = spm.SentencePieceProcessor(
             model_file=str(package / f"{prefix}_e2e_tokenizer.model"))
-        self.encoder = self._session(package / manifest["encoder_filename"], cpu_threads)
+        encoder_file = manifest.get("encoder_filename") or next(
+            name for name in manifest["files"] if "encoder" in name and name.endswith(".onnx"))
+        self.encoder = self._session(package / encoder_file, cpu_threads)
         self.advance = self._session(package / f"{prefix}_advance.onnx", cpu_threads)
         self.encoder_inputs = [n.name for n in self.encoder.get_inputs()]
         self.features_dtype = (np.float16 if self.encoder.get_inputs()[0].type == "tensor(float16)"
