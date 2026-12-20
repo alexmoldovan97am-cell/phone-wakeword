@@ -189,10 +189,12 @@ journalctl -u wakeword-bot -f
 
 ### Option A — prebuilt APK
 
-`apk/phone-wakeword.apk` is in the repo:
+Download `phone-wakeword.apk` from **Releases**
+(https://github.com/alexmoldovan97am-cell/phone-wakeword/releases/latest) or
+use the copy in the repo (`apk/phone-wakeword.apk`):
 
 ```bash
-adb install -r -g apk/phone-wakeword.apk
+adb install -r -g phone-wakeword.apk
 ```
 
 (or copy the file to the phone and open it, allowing installs from unknown
